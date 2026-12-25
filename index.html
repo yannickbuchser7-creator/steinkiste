@@ -64,7 +64,7 @@ video{width:100%;max-height:60vh;border-radius:12px;background:#000;margin:12px 
  <div class="box" id="askbox" hidden><div class="row"><label style="flex:1 1 220px">Dein Wunsch (freiwillig)<input id="wish" placeholder="z. B. ein Drache oder ein Schiff" maxlength="150"></label><button class="go" id="ask">Neue Ideen von Claude</button></div></div>
  <button id="again" class="go" style="margin-bottom:16px" hidden>Andere Vorlagen entwerfen</button><p id="work" role="status" style="font-weight:700;margin:0 0 10px"></p><div id="kinds" class="row" style="margin-bottom:16px"></div><div id="ideas"></div></section>
 <section id="bauen" hidden><h2 id="bname"></h2><p id="binfo"></p><details class="box" id="shop"><summary></summary><div id="shopl"></div></details><div class="build"><div class="box"><canvas id="view" role="img" aria-label="Bauschritt als 3D-Bild"></canvas><input type="range" id="prog" min="0" aria-label="Bauschritt"><div class="row" style="margin-top:10px"><button id="prev">Zurück</button><button id="next" class="go" style="flex:1">Weiter</button><button id="turn">Drehen</button></div></div>
- <div class="box"><h3 id="sname"></h3><div id="need"></div><h3 id="toph">Von oben</h3><canvas id="top" height="230" style="height:230px" role="img" aria-label="Lage der Steine von oben"></canvas><p class="note" id="legend">Kräftig: jetzt setzen. Blass: Schicht darunter und schon gesetzt.</p><div id="photos"></div></div></div></section>
+ <div class="box"><h3 id="sname"></h3><div id="need"></div><h3 id="toph">Von oben</h3><canvas id="top" height="230" style="height:230px" role="img" aria-label="Lage der Steine von oben"></canvas><p class="note" id="legend">Kräftig: jetzt setzen. Blass: Schicht darunter und schon gesetzt. Pfeil: In diese Richtung fällt das Teil ab.</p><div id="photos"></div></div></div></section>
 </main>
 <script>
 {
@@ -164,17 +164,17 @@ const isGlass={A:1,B:.6,W:.4,E:.3},isDark={K:1,D:.9,E:.6,N:.4,B:.2};
 function dress(m,mode,seed){
  const wish=Object.fromEntries((WISH[m.name]||'').split(' ').filter(Boolean).map(q=>q.split(':')));
  const flat=(z,n)=>mode===2||(mode===1&&z%2===0),L=m.layers.flatMap((l,z)=>flat(z)?[0,1,2].map(()=>({h:'plate',rows:l.rows})):[l]);
- const have={brick:{},plate:{}};let sum={brick:0,plate:0};for(const p of POOL)if(p.kind!=='other'&&p.w<9&&p.d<17){const a=p.n*p.w*p.d;have[p.kind][p.c]=(have[p.kind][p.c]||0)+a;sum[p.kind]+=a}
+ const have={brick:{},plate:{}};let sum={brick:0,plate:0};const deco={};for(const p of POOL){if(p.kind!=='other'&&!plain(p))deco[p.c]=(deco[p.c]||0)+p.n;if(!plain(p)||p.w>8||p.d>16)continue;const a=p.n*p.w*p.d;have[p.kind][p.c]=(have[p.kind][p.c]||0)+a;sum[p.kind]+=a}
  const need={},tot={brick:0,plate:0};for(const l of L)for(const r of l.rows)for(const c of r)if(c!=='.'){(need[c]??={brick:0,plate:0})[l.h]++;tot[l.h]++}
  if(tot.brick>sum.brick*.8||tot.plate>sum.plate*.8)return null;
- const map={},used=new Set();for(const[c,n]of Object.entries(need).sort((a,b)=>b[1].brick+b[1].plate-a[1].brick-a[1].plate)){let best=null;for(const k in COL){const cover=(Math.min(n.brick,(have.brick[k]||0)*.8)+Math.min(n.plate,(have.plate[k]||0)*.85))/(n.brick+n.plate);let s=cover*3-(used.has(k)?.9:0)+((k.charCodeAt()*31+seed*17+c.charCodeAt()*7)%13)/13*(seed?1.1:.15);if(c==='e')s+=(isGlass[k]||0)*1.2;if(c==='d')s+=(isDark[k]||0)*1.2;if(c==='a'&&!isDark[k])s+=.3;const wi=(wish[c]||'').indexOf(k);if(wi>=0&&cover>.92)s+=2.2-wi*.25;if(!best||s>best.s)best={s,k}}map[c]=best.k;used.add(best.k);for(const h of['brick','plate'])have[h][best.k]=Math.max(0,(have[h][best.k]||0)-n[h])}
+ const map={},used=new Set();for(const[c,n]of Object.entries(need).sort((a,b)=>b[1].brick+b[1].plate-a[1].brick-a[1].plate)){let best=null;for(const k in COL){const cover=(Math.min(n.brick,(have.brick[k]||0)*.8)+Math.min(n.plate,(have.plate[k]||0)*.85))/(n.brick+n.plate);let s=cover*3-(used.has(k)?.9:0)+((k.charCodeAt()*31+seed*17+c.charCodeAt()*7)%13)/13*(seed?1.1:.15);s+=Math.min(1,(deco[k]||0)/15)*.45;if(c==='e')s+=(isGlass[k]||0)*1.2;if(c==='d')s+=(isDark[k]||0)*1.2;if(c==='a'&&!isDark[k])s+=.3;const wi=(wish[c]||'').indexOf(k);if(wi>=0&&cover>.92)s+=2.2-wi*.25;if(!best||s>best.s)best={s,k}}map[c]=best.k;used.add(best.k);for(const h of['brick','plate'])have[h][best.k]=Math.max(0,(have[h][best.k]||0)-n[h])}
  return{...m,map,layers:L.map(l=>({h:l.h,rows:l.rows.map(r=>r.replace(/[a-e]/g,c=>map[c]))}))}}
 // Winzige lose Einzelteile weglassen, sie hängen an nichts
 function prune(p){if(p.groups<2)return p;const o=p.out,f=o.map((_,i)=>i),R=i=>f[i]===i?i:(f[i]=R(f[i]));o.forEach((a,i)=>o.forEach((b,j)=>{if(b.z===a.z+1&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.d&&b.y<a.y+a.d)f[R(i)]=R(j)}));
  const n={};o.forEach((b,i)=>n[R(i)]=(n[R(i)]||0)+b.w*b.d);const top=+Object.keys(n).sort((a,b)=>n[b]-n[a])[0],lost=Object.entries(n).reduce((a,[k,v])=>a+(+k===top?0:v),0);if(lost>p.total*.08)return p;
  const drop=new Set(o.filter((_,i)=>R(i)!==top));return{...p,groups:1,out:o.filter(b=>!drop.has(b)),steps:p.steps.map(s=>s.filter(b=>!drop.has(b))).filter(s=>s.length)}}
 function tailor(g,seed){ // grösste Fassung, die ohne fehlende Teile aufgeht
- let spare=null;const z=seed?g.z.slice(seed%Math.min(3,g.z.length)):g.z;for(const s of z){const m=g.f(s);for(const mode of[0,1,2]){const d=dress(m,mode,seed);if(!d)continue;const p=prune(solve(d,45));if(!p.miss&&p.hole<=p.total*.03&&p.groups===1&&p.out.length>=10){const q={...p,own:true,ok:1,kindOf:g.t,text:m.text+(mode===2?' Ganz aus flachen Platten.':'')},w=(WISH[m.name]||'').match(/(?:^| )([a-z]):(\w+)/),o=p.off/p.total+(w&&!w[2].includes(d.map[w[1]])?.2:0);if(o<.12)return q;if(!spare||o<spare.o)spare={o,q}}}}return spare&&spare.o<.85?{...spare.q,mixed:spare.o>.2}:null}
+ let spare=null;const z=seed?g.z.slice(seed%Math.min(3,g.z.length)):g.z;for(const s of z){const m=g.f(s);for(const mode of[0,1,2]){const d=dress(m,mode,seed);if(!d)continue;const p=prune(solve(d,45));if(!p.miss&&p.hole<=p.total*.03&&p.groups===1&&p.out.length>=10){const q={...p,own:true,ok:1,kindOf:g.t,text:m.text+(mode===2?' Ganz aus flachen Platten.':'')},w=(WISH[m.name]||'').match(/(?:^| )([a-z]):(\w+)/),o=p.off/p.total+(w&&!w[2].includes(d.map[w[1]])?.2:0);if(o<.12)return finish(q);if(!spare||o<spare.o)spare={o,q}}}}return spare&&spare.o<.85?{...finish(spare.q),mixed:spare.o>.2}:null}
 // Figuren aus Pixelbildern: core = Mitte, sides = aussen links und rechts, front = nur vorderste Reihe. Oberste Zeile zuerst.
 const spr=(t,name,text,q)=>({t,z:q.z||[2,1.5,1.25,1],f:s=>{const H0=Math.max(...[q.core,q.sides,q.front].map(l=>l?.length||0)),W0=Math.max(...[q.core,q.sides,q.front].flatMap(l=>(l||[]).map(r=>r.length))),W=Math.round(W0*s),H=Math.round(H0*s),e=v=>Math.max(2,Math.round(v*s)),o=q.o?e(q.o):0,c=e(q.c||2),D=q.o?c+2*Math.max(1,o-1):c;
  const at=(l,x,z)=>{const r=l?.[H0-1-Math.min(H0-1,Math.floor(z/s))],k=r?.[Math.min(W0-1,Math.floor(x/s))];return k&&k!=='.'?k:null};
@@ -220,14 +220,14 @@ const KEY='steinkiste1';let S={inv:DEMO.map(p=>({...p})),demo:true,sets:[],loose
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.inv)){S={...S,...o};if(S.demo){S.inv=DEMO.map(p=>({...p}));S.cur=null}}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 let photos=[],spots=[],plans=[],rot=0,ctl=null,undoInv=null,sample=null;
-const pname=p=>p.kind==='other'?p.name:`${p.kind==='brick'?'Stein':'Platte'} ${Math.min(p.w,p.d)}×${Math.max(p.w,p.d)}`;
+const pname=p=>{if(p.kind==='other')return p.name;let a=Math.min(p.w,p.d),b=Math.max(p.w,p.d);if(p.kind==='slope3'&&a!==3&&b===3||p.kind==='slope'&&a===1||p.kind==='curve')[a,b]=[b,a];return`${LABEL[p.kind]} ${a}×${b}`};
 const same=(a,b)=>a.kind===b.kind&&a.c===b.c&&(a.kind==='other'?a.name===b.name:Math.min(a.w,a.d)===Math.min(b.w,b.d)&&Math.max(a.w,a.d)===Math.max(b.w,b.d));
 
 // Schichten mit den vorhandenen Steinen belegen
 const SHOP=[[2,4],[2,3],[2,2],[2,6],[1,6],[1,4],[1,3],[1,2],[1,1]];
 // Alles, womit gebaut werden darf: Kiste und Sets zusammen
-function pool(){const m=new Map(),put=(p,n)=>{const k=p.kind==='other'?p.name+p.c:p.kind+Math.min(p.w,p.d)+'x'+Math.max(p.w,p.d)+p.c,o=m.get(k);o?o.n+=n:m.set(k,{...p,n})};
- if(!S.sets.length||S.loose&&!S.demo)S.inv.forEach(p=>p.n&&put(p,p.n));for(const t of S.sets)for(const p of t.parts)put(p,p.n*t.q);return[...m.values()]}
+function pool(){const m=new Map(),put=(p,n)=>{const k=p.kind==='other'?p.name+p.c:p.kind+Math.min(p.w,p.d)+'x'+Math.max(p.w,p.d)+p.c,o=m.get(k);o?o.n+=n:m.set(k,{...p,n})},real=p=>{const e=p.kind==='other'&&p.name.match(/^(Glattes Teil|Fliese|Dachstein|Runder Stein|Runde Platte) (\d+)×(\d+)$/);if(!e)return p;const w=+e[2],d=+e[3],k={'Glattes Teil':'tile','Fliese':'tile','Dachstein':w===2?'slope':w===3?'slope3':w===1?'cheese':0,'Runder Stein':'round','Runde Platte':'roundp'}[e[1]];return k?{kind:k,w,d,c:p.c,n:p.n}:p};
+ if(!S.sets.length||S.loose&&!S.demo)S.inv.forEach(p=>p.n&&put(real(p),p.n));for(const t of S.sets)for(const p of t.parts)put(p,p.n*t.q);return[...m.values()]}
 let POOL=null;
 function tileOnce(m,rnd){
  const stock=(POOL||pool()).filter(p=>p.kind!=='other'&&p.n>0).map(p=>({...p})),out=[];let miss=0,hole=0,off=0,below=null;
@@ -256,6 +256,55 @@ function tileOnce(m,rnd){
  const f=out.map((_,i)=>i),r=i=>f[i]===i?i:(f[i]=r(f[i]));
  out.forEach((a,i)=>out.forEach((b,j)=>{if(b.z===a.z+1&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.d&&b.y<a.y+a.d)f[r(i)]=r(j)}));
  return{out,miss,hole,off,groups:new Set(f.map((_,i)=>r(i))).size}}
+// Feinschliff: Dachsteine, kleine Schrägsteine, gewölbte und runde Teile und Fliesen aus dem Vorrat einsetzen
+const DIRS=[[1,0],[0,1],[-1,0],[0,-1]],KINDS={b:'brick',p:'plate',s:'slope',z:'slope3',c:'cheese',v:'curve',t:'tile',r:'round',o:'roundp'},HIGH={brick:1.2,plate:.4,slope:1.2,slope3:1.2,cheese:.8,curve:.8,tile:.4,round:1.2,roundp:.4};
+const LABEL={brick:'Stein',plate:'Platte',slope:'Dachstein',slope3:'Flacher Dachstein',cheese:'Kleiner Schrägstein',curve:'Gewölbter Stein',tile:'Fliese',round:'Runder Stein',roundp:'Runde Platte'};
+const plain=p=>p.kind==='brick'||p.kind==='plate',lengthways=k=>k==='slope'||k==='slope3'||k==='curve';
+function joined(o){const f=o.map((_,i)=>i),R=i=>f[i]===i?i:(f[i]=R(f[i])),by={};o.forEach((b,i)=>(by[b.z]??=[]).push(i));o.forEach((a,i)=>{for(const j of by[a.z+1]||[]){const b=o[j];if(a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.d&&b.y<a.y+a.d)f[R(i)]=R(j)}});return new Set(f.map((_,i)=>R(i))).size}
+function finish(p){
+ const have={};for(const q of POOL||[])if(q.kind!=='other'&&!plain(q)){const k=q.kind+Math.min(q.w,q.d)+'x'+Math.max(q.w,q.d)+q.c;have[k]=(have[k]||0)+q.n}
+ if(!Object.keys(have).length)return p;const before=joined(p.out);
+ const key=(k,a,b,c)=>k+Math.min(a,b)+'x'+Math.max(a,b)+c;
+ const run=split=>{const st={...have},take=(k,n=1)=>{if((st[k]||0)<n)return false;st[k]-=n;return true},grid={};
+  p.out.forEach((b,i)=>{for(let y=b.y;y<b.y+b.d;y++)for(let x=b.x;x<b.x+b.w;x++)grid[b.z+','+y+','+x]=i+1});const at=(z,y,x)=>grid[z+','+y+','+x]||0;
+  const out=[],shut=new Set();
+  for(const b of p.out){let done=false;
+   if(b.kind==='brick'&&!b.buy)for(const dir of[1,0,3,2]){const[dx,dy]=DIRS[dir],deep=dx?b.w:b.d,wide=dx?b.d:b.w;if(deep!==2&&deep!==3)continue;const kind=deep===2?'slope':'slope3';
+     let ok=true,step=false;for(let i=0;i<wide&&ok;i++)for(let j=0;j<=deep;j++){const fx=dx?(dx>0?b.x+j:b.x+deep-1-j):b.x+i,fy=dy?(dy>0?b.y+j:b.y+deep-1-j):b.y+i;if(j===deep){if(at(b.z,fy,fx))ok=false}else if(j===0){if(at(b.z+1,fy,fx))step=true}else if(at(b.z+1,fy,fx)){ok=false;break}}
+     if(!ok||!step)continue;
+     const parts=[];let left=wide,pos=0;const tmp={...st};while(left){let n=0;for(const q of[4,3,2,1])if(q<=left&&(tmp[key(kind,deep,q,b.c)]||0)>0&&(split||q===wide)){n=q;break}if(!n)break;
+      const s=dx?{x:b.x,y:b.y+pos,w:deep,d:n}:{x:b.x+pos,y:b.y,w:n,d:deep};let sup=b.z===0;for(let y=s.y;y<s.y+s.d&&!sup;y++)for(let x=s.x;x<s.x+s.w;x++)if(at(b.z-1,y,x)){sup=true;break}if(!sup)break;
+      tmp[key(kind,deep,n,b.c)]--;parts.push({...b,...s,kind,dir});pos+=n;left-=n}
+     if(left)continue;Object.assign(st,tmp);out.push(...parts);for(let y=b.y;y<b.y+b.d;y++)for(let x=b.x;x<b.x+b.w;x++)shut.add(b.z+','+y+','+x);done=true;break}
+   if(!done&&!b.buy&&b.w===b.d&&b.w<3){let free=true;for(let i=0;i<b.w;i++)if(at(b.z,b.y+i,b.x-1)||at(b.z,b.y+i,b.x+b.w)||at(b.z,b.y-1,b.x+i)||at(b.z,b.y+b.d,b.x+i))free=false;const k=b.kind==='brick'?'round':'roundp';if(free&&take(key(k,b.w,b.w,b.c))){out.push({...b,kind:k});done=true}}
+   if(!done)out.push(b)}
+  // Freie Noppen: am Rand einer Stufe schräge Teile, sonst Fliesen
+  const open=(z,y,x,c)=>{const i=at(z,y,x);return i&&p.out[i-1].c===c&&plain(p.out[i-1])&&!at(z+1,y,x)&&!at(z+2,y,x)&&!shut.has(z+','+y+','+x)};
+  const add=(host,kind,x,y,w,d,dir)=>{out.push({kind,c:host.c,x,y,w,d,dir,z:host.z+1,z0:host.z0+host.h,h:HIGH[kind]});for(let j=y;j<y+d;j++)for(let i=x;i<x+w;i++)shut.add(host.z+','+j+','+i)};
+  for(const h of p.out){if(!plain(h)||h.buy)continue;const z=h.z,c=h.c;
+   for(let y=h.y;y<h.y+h.d;y++)for(let x=h.x;x<h.x+h.w;x++){if(!open(z,y,x,c))continue;
+    for(const dir of[1,0,3,2]){const[dx,dy]=DIRS[dir];if(at(z,y+dy,x+dx)||at(z+1,y+dy,x+dx))continue;let hit=false;
+     for(const[kind,deep,wide]of[['curve',4,1],['curve',3,1],['curve',2,2],['curve',2,1],['cheese',1,2],['cheese',1,1]]){let ok=(st[key(kind,deep,wide,c)]||0)>0;
+      for(let i=0;i<wide&&ok;i++){const sx=x+(dy?i:0),sy=y+(dx?i:0);if(at(z,sy+dy,sx+dx))ok=false;for(let j=0;j<deep&&ok;j++)if(!open(z,sy-dy*j,sx-dx*j,c))ok=false;if(!at(z+1,sy-dy*deep,sx-dx*deep))ok=false}
+      if(!ok)continue;take(key(kind,deep,wide,c));const x0=dx>0?x-deep+1:x,y0=dy>0?y-deep+1:y;add(h,kind,x0,y0,dx?deep:wide,dy?deep:wide,dir);hit=true;break}
+     if(hit)break}}}
+  for(const[a,q]of[[4,4],[2,6],[2,4],[2,3],[1,8],[1,6],[2,2],[1,4],[1,3],[1,2],[1,1]])for(const h of p.out){if(!plain(h)||h.buy||!(st[key('tile',a,q,h.c)]>0))continue;
+   for(let y=h.y;y<h.y+h.d;y++)for(let x=h.x;x<h.x+h.w;x++)for(const[w,d]of a===q?[[a,q]]:[[q,a],[a,q]]){let ok=st[key('tile',a,q,h.c)]>0;for(let j=y;j<y+d&&ok;j++)for(let i=x;i<x+w;i++)if(!open(h.z,j,i,h.c)){ok=false;break}if(ok){take(key('tile',a,q,h.c));add(h,'tile',x,y,w,d)}}}
+  return out};
+ let out=run(true);if(joined(out)>before)out=run(false);if(joined(out)>before)return p;
+ const steps=[],per=Math.max(4,Math.ceil(out.length/50)),top=Math.max(...out.map(b=>b.z));for(let z=0;z<=top;z++){const l=out.filter(b=>b.z===z),a=l.filter(b=>!['tile','cheese','curve'].includes(b.kind)),e=l.filter(b=>!a.includes(b));for(const g of[a,e])for(let i=0;i<g.length;i+=per)steps.push(g.slice(i,i+per))}
+ return{...p,out:steps.flat(),steps,special:out.filter(b=>!plain(b)).length}}
+// Schräge, runde und glatte Teile zeichnen
+function shaped(g,q,Q,poly,C,ed,lw,s){const{x,y,w,d,z0,kind,dir=1}=q,t=z0+q.h,X=x+w,Y=y+d;
+ if(kind==='tile'){poly([[x,Y,z0],[X,Y,z0],[X,Y,t],[x,Y,t]],C(-.16),ed,lw);poly([[X,y,z0],[X,Y,z0],[X,Y,t],[X,y,t]],C(-.34),ed,lw);poly([[x,y,t],[X,y,t],[X,Y,t],[x,Y,t]],C(.18),ed,lw);return[]}
+ if(kind==='round'||kind==='roundp'){const[u,v]=Q(x+w/2,y+d/2,t),b=q.h*s,rx=w/2*1.2247*s*.98,ry=w/2*.7071*s*.98;g.strokeStyle=ed;g.lineWidth=lw;g.fillStyle=C(-.22);g.beginPath();g.ellipse(u,v+b,rx,ry,0,0,Math.PI);g.lineTo(u-rx,v);g.ellipse(u,v,rx,ry,0,Math.PI,0,true);g.closePath();g.fill();g.stroke();g.fillStyle=C(.1);g.beginPath();g.ellipse(u,v,rx,ry,0,0,7);g.fill();g.stroke();return Array.from({length:w*d},(_,i)=>[i%w,i/w|0])}
+ const[dx,dy]=DIRS[dir],deep=dx?w:d,lip=z0+.14,prof=kind==='curve'?[[0,t],[.35*deep,z0+q.h*.95],[.7*deep,z0+q.h*.68],[deep,lip]]:kind==='cheese'?[[0,t],[deep,lip]]:[[0,t],[1,t],[deep,lip]];
+ const pt=(k,side,h)=>dx?[dx>0?x+k:X-k,side?Y:y,h]:[side?X:x,dy>0?y+k:Y-k,h];
+ const faces=prof.slice(1).map((b,i)=>{const a=prof[i],flat=a[1]===b[1];return[[pt(a[0],0,a[1]),pt(b[0],0,b[1]),pt(b[0],1,b[1]),pt(a[0],1,a[1])],flat?.1:dir===1?-.03:dir===0?-.14:.06]});
+ if(dir>1)faces.reverse();for(const[f,c]of faces)poly(f,C(c),ed,lw);
+ const line=side=>[pt(0,side,z0),...prof.map(([k,h])=>pt(k,side,h)),pt(deep,side,z0)];
+ if(dx){poly(line(1),C(-.16),ed,lw);const h=dx>0?lip:t;poly([[X,y,z0],[X,Y,z0],[X,Y,h],[X,y,h]],C(-.34),ed,lw)}else{poly(line(1),C(-.34),ed,lw);const h=dy>0?lip:t;poly([[x,Y,z0],[X,Y,z0],[X,Y,h],[x,Y,h]],C(-.16),ed,lw)}
+ if(kind[0]!=='s')return[];const l=[];for(let i=0;i<(dx?d:w);i++)l.push(dx?[dx>0?0:w-1,i]:[i,dy>0?0:d-1]);return l}
 function solve(m,ms=110){
  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;let best=null,bs=1e9,total=0;
  m.layers.forEach(L=>L.rows.forEach(r=>{for(const c of r)if(c!=='.')total++}));
@@ -270,7 +319,7 @@ const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16),t=f<0?0:255,a=Math.abs(f
 function ctxOf(cv){const w=cv.clientWidth,h=cv.clientHeight,k=devicePixelRatio||1;cv.width=w*k;cv.height=h*k;const g=cv.getContext('2d');g.scale(k,k);return[g,w,h]}
 function draw(cv,plan,upto,cur=[],turn=0){
  if(!cv.clientWidth||!plan.out.length)return;const[g,cw,ch]=ctxOf(cv);
- const R=b=>{let{x,y,w,d}=b,W=plan.W,D=plan.D;for(let i=0;i<turn;i++){[x,y,w,d]=[D-y-d,x,d,w];[W,D]=[D,W]}return{...b,x,y,w,d}};
+ const R=b=>{let{x,y,w,d}=b,W=plan.W,D=plan.D;for(let i=0;i<turn;i++){[x,y,w,d]=[D-y-d,x,d,w];[W,D]=[D,W]}return{...b,x,y,w,d,dir:((b.dir??1)+turn)%4}};
  const P=(x,y,z)=>[(x-y)*.866,(x+y)*.5-z],all=plan.out.map(R);let a=1e9,b=-1e9,c=1e9,e=-1e9;
  for(const q of all)for(const[x,y,z]of[[q.x,q.y+q.d,q.z0],[q.x+q.w,q.y,q.z0],[q.x,q.y,q.z0+q.h+.25],[q.x+q.w,q.y+q.d,q.z0]]){const[u,v]=P(x,y,z);a=Math.min(a,u);b=Math.max(b,u);c=Math.min(c,v);e=Math.max(e,v)}
  const m=cw<90?4:24,s=Math.min((cw-m)/(b-a),(ch-m)/(e-c),46),ox=cw/2-(a+b)/2*s,oy=ch/2-(c+e)/2*s,Q=(x,y,z)=>{const[u,v]=P(x,y,z);return[u*s+ox,v*s+oy]};
@@ -280,12 +329,13 @@ function draw(cv,plan,upto,cur=[],turn=0){
  for(let z=0;z<=nz;z++){let l=show.filter(q=>q[0].z===z);
   while(l.length){let k=l.findIndex(([,q])=>!l.some(([,o])=>o!==q&&((o.x+o.w<=q.x&&o.y<q.y+q.d)||(o.y+o.d<=q.y&&o.x<q.x+q.w))));if(k<0)k=0;
    const[[o,q]]=l.splice(k,1),now=cur.includes(o),base=COL[o.c][1],f=cur.length&&!now?.45:0,C=v=>f?shade(base,.5+v*.4):shade(base,v),{x,y,w,d,z0}=q,t=z0+q.h,X=x+w,Y=y+d,ed=now?'#17140a':'#17140a55',lw=now?2:1;
-   poly([[x,Y,z0],[X,Y,z0],[X,Y,t],[x,Y,t]],C(-.16),ed,lw);poly([[X,y,z0],[X,Y,z0],[X,Y,t],[X,y,t]],C(-.34),ed,lw);poly([[x,y,t],[X,y,t],[X,Y,t],[x,Y,t]],C(.1),ed,lw);
-   for(let j=0;j<d;j++)for(let i=0;i<w;i++){const[u,v]=Q(x+i+.5,y+j+.5,t),r=s*.33,h=s*.19;g.strokeStyle=ed;g.lineWidth=.8;g.fillStyle=C(-.2);g.beginPath();g.ellipse(u,v,r,r*.58,0,0,Math.PI);g.lineTo(u-r,v-h);g.ellipse(u,v-h,r,r*.58,0,Math.PI,0,true);g.closePath();g.fill();g.stroke();g.fillStyle=C(.2);g.beginPath();g.ellipse(u,v-h,r,r*.58,0,0,7);g.fill();g.stroke()}
+   let nubs=null;if(o.kind&&!plain(o))nubs=shaped(g,q,Q,poly,C,ed,lw,s);else{
+   poly([[x,Y,z0],[X,Y,z0],[X,Y,t],[x,Y,t]],C(-.16),ed,lw);poly([[X,y,z0],[X,Y,z0],[X,Y,t],[X,y,t]],C(-.34),ed,lw);poly([[x,y,t],[X,y,t],[X,Y,t],[x,Y,t]],C(.1),ed,lw)}
+   for(let j=0;j<d;j++)for(let i=0;i<w;i++){if(nubs&&!nubs.some(e=>e[0]===i&&e[1]===j))continue;const[u,v]=Q(x+i+.5,y+j+.5,t),r=s*.33,h=s*.19;g.strokeStyle=ed;g.lineWidth=.8;g.fillStyle=C(-.2);g.beginPath();g.ellipse(u,v,r,r*.58,0,0,Math.PI);g.lineTo(u-r,v-h);g.ellipse(u,v-h,r,r*.58,0,Math.PI,0,true);g.closePath();g.fill();g.stroke();g.fillStyle=C(.2);g.beginPath();g.ellipse(u,v-h,r,r*.58,0,0,7);g.fill();g.stroke()}
   }}}
 function drawTop(plan,k){const cv=$('top'),[g,cw,ch]=ctxOf(cv),cur=plan.steps[k],z=cur[0].z,s=Math.min((cw-4)/plan.W,(ch-4)/plan.D,40),ox=(cw-s*plan.W)/2,oy=2;
  const done=plan.steps.slice(0,k).flat(),ink=getComputedStyle(cv).color;
- const put=(b,al,lw)=>{g.globalAlpha=al;g.fillStyle=COL[b.c][1];g.fillRect(ox+b.x*s+1,oy+b.y*s+1,b.w*s-2,b.d*s-2);g.globalAlpha=Math.min(1,al*2);g.strokeStyle=ink;g.lineWidth=lw;g.strokeRect(ox+b.x*s+1,oy+b.y*s+1,b.w*s-2,b.d*s-2)};
+ const put=(b,al,lw)=>{g.globalAlpha=al;g.fillStyle=COL[b.c][1];g.fillRect(ox+b.x*s+1,oy+b.y*s+1,b.w*s-2,b.d*s-2);g.globalAlpha=Math.min(1,al*2);g.strokeStyle=ink;g.lineWidth=lw;g.strokeRect(ox+b.x*s+1,oy+b.y*s+1,b.w*s-2,b.d*s-2);if(b.dir!=null&&!plain(b)&&al===1){const[dx,dy]=DIRS[b.dir],X=ox+(b.x+b.w/2)*s,Y=oy+(b.y+b.d/2)*s,l=s*.32;g.beginPath();g.moveTo(X-dx*l,Y-dy*l);g.lineTo(X+dx*l,Y+dy*l);g.moveTo(X+dx*l-(dx+dy)*l*.6,Y+dy*l-(dy-dx)*l*.6);g.lineTo(X+dx*l,Y+dy*l);g.lineTo(X+dx*l-(dx-dy)*l*.6,Y+dy*l-(dy+dx)*l*.6);g.strokeStyle='#fff';g.lineWidth=5;g.stroke();g.strokeStyle='#17140a';g.lineWidth=2.2;g.stroke()}};
  done.filter(b=>b.z===z-1).forEach(b=>put(b,.15,1));done.filter(b=>b.z===z).forEach(b=>put(b,.4,1));cur.forEach(b=>put(b,1,2.5));
  g.globalAlpha=.35;g.fillStyle=ink;for(let y=0;y<plan.D;y++)for(let x=0;x<plan.W;x++){g.beginPath();g.arc(ox+(x+.5)*s,oy+(y+.5)*s,Math.max(1.5,s*.08),0,7);g.fill()}g.globalAlpha=1}
 
@@ -312,18 +362,18 @@ let job=0,stamp='',seedNo=0,running='',kind='';
 async function renderIdeas(){
  POOL=pool();const key=JSON.stringify([seedNo,POOL,S.extra.map(e=>e.name)]);
  $('src').textContent=S.sets.length?`Gerechnet mit ${S.sets.map(t=>t.name).join(', ')}${S.loose&&!S.demo?' und deinen losen Steinen':''}.`:S.demo?'Gerechnet mit der Beispielsammlung. Wähle unter Sets deine eigenen aus.':'Gerechnet mit den Steinen in deiner Kiste.';
- const card=(p,i)=>{const buy=p.out.filter(b=>b.buy).length;return`<article class="idea" data-t="${esc(p.kindOf||'')}"><canvas id="c${i}" role="img" aria-label="${esc(p.name)}"></canvas><h3>${esc(p.name)}</h3><p>${esc(p.text)}</p><small>${p.out.length} Steine, ${p.W}×${p.D} Noppen, etwa ${Math.round(p.out.reduce((a,b)=>Math.max(a,b.z0+b.h),0)*.8)} cm hoch<br><b>${buy?`${buy===1?'Dir fehlt 1 Stein':`Dir fehlen ${buy} Steine`}`:'Du hast alles da'}</b>${p.mixed||!p.own&&p.off/p.total>.2?', Farben bunt gemischt':''}</small><button data-p="${i}" ${buy?'':'class="go"'}>${buy?'Plan ansehen':'Bauen'}</button></article>`};
+ const card=(p,i)=>{const buy=p.out.filter(b=>b.buy).length;return`<article class="idea" data-t="${esc(p.kindOf||'')}"><canvas id="c${i}" role="img" aria-label="${esc(p.name)}"></canvas><h3>${esc(p.name)}</h3><p>${esc(p.text)}</p><small>${p.out.length} Teile${p.special?` (${p.special} schräge, runde oder glatte)`:''}, ${p.W}×${p.D} Noppen, etwa ${Math.round(p.out.reduce((a,b)=>Math.max(a,b.z0+b.h),0)*.8)} cm hoch<br><b>${buy?`${buy===1?'Dir fehlt 1 Stein':`Dir fehlen ${buy} Steine`}`:'Du hast alles da'}</b>${p.mixed||!p.own&&p.off/p.total>.2?', Farben bunt gemischt':''}</small><button data-p="${i}" ${buy?'':'class="go"'}>${buy?'Plan ansehen':'Bauen'}</button></article>`};
  const redraw=()=>plans.forEach((p,i)=>{const c=$('c'+i);if(c)draw(c,p,1e9)}),head=(h,t)=>`<div class="full"><h2>${h}</h2><p>${t}</p></div>`;
  if(key===stamp||key===running){filter();redraw();return}
  const me=++job;running=key;plans=[];kind='';let sec=0;$('ideas').innerHTML='';$('again').hidden=true;$('kinds').innerHTML='';
  const add=(p,s,h,t)=>{const i=plans.push(p)-1;if(sec!==s){sec=s;$('ideas').insertAdjacentHTML('beforeend',head(h,t))}$('ideas').insertAdjacentHTML('beforeend',card(p,i));filter();draw($('c'+i),p,1e9)};
  const tick=async t=>{$('work').textContent=t;await new Promise(z=>setTimeout(z,8));return me===job};
- for(const x of S.extra){if(!await tick('Prüfe die Ideen von Claude.'))return;add(solve(x),1,'Neu von Claude','Entworfen für deine Teile.')}
+ for(const x of S.extra){if(!await tick('Prüfe die Ideen von Claude.'))return;add(finish(solve(x)),1,'Neu von Claude','Entworfen für deine Teile.')}
  let own=0;const later=[],H=S.sets.length?'Vorlagen aus deinen Sets':'Vorlagen aus deinen Teilen',T='Grösse und Farben sind an deine Teile angepasst. Es fehlt nichts.';
  for(let i=0;i<GEN.length;i++){if(!await tick(`Entwerfe Vorlage ${i+1} von ${GEN.length} aus deinen Teilen.`))return;const p=tailor(GEN[i],seedNo);if(!p)continue;own++;p.mixed?later.push(p):add(p,2,H,T)}
  for(const p of later)add(p,2,H,T);
  if(!own)$('ideas').insertAdjacentHTML('beforeend',head('Noch zu wenig passende Teile','Für eine eigene Vorlage reichen die normalen Steine und Platten nicht. Wähle ein weiteres Set dazu.'));
- const big=[];for(let i=0;i<BASE.length;i++){if(!await tick(`Prüfe grosses Modell ${i+1} von ${BASE.length}.`))return;const p=solve(BASE[i]);big.push({...p,ok:1-(p.miss+p.hole)/p.total,kindOf:'Grosse Modelle'})}
+ const big=[];for(let i=0;i<BASE.length;i++){if(!await tick(`Prüfe grosses Modell ${i+1} von ${BASE.length}.`))return;const p=finish(solve(BASE[i]));big.push({...p,ok:1-(p.miss+p.hole)/p.total,kindOf:'Grosse Modelle'})}
  big.sort((a,b)=>b.ok-a.ok).forEach(p=>add(p,3,'Grosse Modelle','Feste Pläne. Hier siehst du, was dir noch fehlt.'));
  $('work').textContent=own?`${own} Vorlagen, für die du alles hast.`:'';stamp=key;$('again').hidden=!own;
  const ks=[...new Set(plans.map(p=>p.kindOf).filter(Boolean))];$('kinds').innerHTML=['',...ks].map(k=>`<button data-k="${esc(k)}" aria-current="${k===kind}">${esc(k||'Alle')}</button>`).join('')}
@@ -509,7 +559,7 @@ async function ideas(){
  if(!sample)return say('Claude ist in dieser Ansicht nicht erreichbar. Die Modelle unten gehen trotzdem.');
  busy(true);ctl=new AbortController();say('Claude denkt sich Modelle für deine Steine aus. Das dauert ein paar Minuten.',true);
  try{
-  const inv=pool().sort((a,b)=>b.n-a.n).slice(0,170).map(p=>`${p.n}x ${p.kind==='other'?'other "'+p.name+'"':p.kind+' '+p.w+'x'+p.d} ${p.c}`).join('\n'),wish=$('wish').value.trim();
+  const inv=pool().sort((a,b)=>b.n-a.n).slice(0,170).map(p=>`${p.n}x ${!plain(p)?'other "'+pname(p)+'"':p.kind+' '+p.w+'x'+p.d} ${p.c}`).join('\n'),wish=$('wish').value.trim();
   const a=await sample.json(`Entwirf 3 anspruchsvolle, realistische Modelle aus Klemmbausteinen für Erwachsene, passend zu diesem Vorrat:
 ${inv}
 Farbcodes: ${COLS}.
@@ -539,11 +589,11 @@ $('better').onclick=()=>scanAI(shotsRaw);
 // Sets
 let DB=null,loading=null;
 const nf=n=>n.toLocaleString('de-CH');
-function loadSets(){return loading??=(async()=>{try{$('qinfo').textContent='Set-Liste wird geladen.';const e=$('setdata'),j=e?JSON.parse(e.textContent):await(await fetch('sets.json')).json();DB={...j[0],rows:j.slice(1)};DB.low=DB.rows.map(r=>(r[0]+' '+r[1]).toLowerCase());
+function loadSets(){return loading??=(async()=>{try{$('qinfo').textContent='Set-Liste wird geladen.';const e=$('setdata'),j=e?JSON.parse(e.textContent):await(await fetch('sets.json')).json();DB={...j[0],rows:j.slice(1)};if(S.sets.length){const old=S.sets,by=new Map(DB.rows.map(r=>[r[0],r]));S.sets=old.map(t=>by.has(t.num)?{...readSet(by.get(t.num)),q:t.q}:t);renderSets();if(tab==='ideen')renderIdeas()}DB.low=DB.rows.map(r=>(r[0]+' '+r[1]).toLowerCase());
  const cnt={};DB.rows.forEach(r=>cnt[r[3]]=(cnt[r[3]]||0)+1);const main=['City','Creator','Classic','Friends','Star Wars','Technic','Ninjago','Harry Potter','Minecraft','Speed Champions','Disney','Super Heroes Marvel','Icons'].map(n=>DB.themes.indexOf(n)).filter(i=>i>=0),rest=DB.themes.map((_,i)=>i).filter(i=>!main.includes(i)),op=i=>`<option value="${i}">${esc(DB.themes[i])}</option>`;
  $('f-theme').innerHTML='<option value="">Alle Themen</option><optgroup label="Beliebt">'+main.map(op).join('')+'</optgroup><optgroup label="Weitere">'+rest.map(op).join('')+'</optgroup>';$('f-year').innerHTML='<option value="">Alle Jahre</option>'+[...new Set(DB.rows.map(r=>r[2]))].map(y=>`<option>${+y}</option>`).join('');search()}catch{loading=null;$('qinfo').textContent='Die Set-Liste konnte nicht geladen werden. Prüf die Verbindung und tippe nochmal auf Sets.'}})()}
 const useful=t=>t.parts.reduce((a,p)=>a+(p.kind==='other'?0:p.n),0);
-function readSet(row){const parts=row[5].split(' ').map(x=>{const[i,n]=x.split('.'),k=DB.parts[parseInt(i,36)],m=k.match(/^([bp])(\d+)x(\d+)([A-Z])$/),q=n?parseInt(n,36):1;return m?{kind:m[1]==='b'?'brick':'plate',w:+m[2],d:+m[3],c:m[4],n:q}:{kind:'other',name:k,w:1,d:1,c:'E',n:q}});return{num:row[0],name:row[1],year:row[2],total:row[4],img:row[6],q:1,parts}}
+function readSet(row){const parts=row[5].split(' ').map(x=>{const[i,n]=x.split('.'),k=DB.parts[parseInt(i,36)],m=k.match(/^([bpszcvtro])(\d+)x(\d+)([A-Z])$/),q=n?parseInt(n,36):1;return m?{kind:KINDS[m[1]],w:+m[2],d:+m[3],c:m[4],n:q}:{kind:'other',name:k,w:1,d:1,c:'E',n:q}});return{num:row[0],name:row[1],year:row[2],total:row[4],img:row[6],q:1,parts}}
 // Setbild: erst kleines Foto, dann grosses, sonst Steine in den Farben des Sets
 const full=n=>n.includes('-')?n:n+'-1';
 function picture(box,num,img,parts){
@@ -564,7 +614,7 @@ function search(keep){if(!DB)return;if(keep!==true)page=24;const w=$('q').value.
  [...$('hits').children].slice(from).forEach(c=>{const b=c.firstChild;const x=DB.rows[b.dataset.add];picture(b.firstChild,x[0],x[6],()=>readSet(x).parts)});$('more').hidden=found.length<=page}
 const marks=()=>{for(const b of $('hits').querySelectorAll('.card'))b.setAttribute('aria-pressed',S.sets.some(t=>t.num===DB.rows[b.dataset.add][0]))};
 function renderSets(){const u=S.sets.reduce((a,t)=>a+useful(t)*t.q,0),all=S.sets.reduce((a,t)=>a+t.total*t.q,0);
- $('myinfo').textContent=S.sets.length?`Zusammen ${nf(all)} Teile. Davon sind ${nf(u)} normale Steine und Platten, mit denen die Baupläne arbeiten.`:'Noch keins ausgewählt.';
+ $('myinfo').textContent=S.sets.length?`Zusammen ${nf(all)} Teile. Davon kann die App ${nf(u)} in Bauplänen verwenden.`:'Noch keins ausgewählt.';
  $('mine').innerHTML=S.sets.map((t,i)=>`<div class="set"><span class="pic"></span><div><b>${esc(t.name)}</b><small>${esc(t.num)}, ${nf(t.total)} Teile, ${nf(useful(t))} davon für Baupläne nutzbar</small><a href="https://rebrickable.com/sets/${encodeURIComponent(t.num.includes('-')?t.num:t.num+'-1')}/">Umbauten anderer Fans ansehen</a></div><span class="qt"><button class="n" data-q="${i}" data-v="-1" aria-label="${t.q>1?'Eins weniger':'Set entfernen'}">−</button><b>${t.q}×</b><button class="n" data-q="${i}" data-v="1" aria-label="Eins mehr">+</button></span></div>`).join('');
  [...$('mine').children].forEach((e,i)=>picture(e.firstChild,S.sets[i].num,S.sets[i].img,()=>S.sets[i].parts));
  $('onlywrap').hidden=!S.sets.length||S.demo;$('loose').checked=S.loose;$('setideas').disabled=!S.sets.length;save()}
@@ -595,6 +645,7 @@ $('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);$('prog').oninput=e=>{S
 addEventListener('keydown',e=>{if(tab!=='bauen'||!S.cur||/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
 let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lw){lw=innerWidth;if(tab==='kiste')draw($('pic'),duck,1e9);else if(tab==='bauen')renderBuild();else plans.forEach((p,i)=>draw($('c'+i),p,1e9))}});
 show(S.cur&&S.step>0&&S.step<S.cur.steps.length?'bauen':'kiste');
+if(S.sets.length)setTimeout(loadSets,300);
 const ready=(async()=>await window.claude?.use?.('sample')??null)();ready.then(v=>{sample=v;$('askbox').hidden=!v;if(v&&tab==='kiste')drawShots()});
 }
 {document.getElementById('url').textContent=location.href.split('#')[0];if('serviceWorker'in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker.register('sw.js').catch(()=>{})}
