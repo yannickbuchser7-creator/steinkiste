@@ -1,0 +1,1 @@
+{"name": "Steinkiste", "short_name": "Steinkiste", "start_url": "./", "display": "standalone", "background_color": "#ffcf1f", "theme_color": "#ffcf1f", "lang": "de", "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
