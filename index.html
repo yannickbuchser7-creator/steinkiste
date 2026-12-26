@@ -54,6 +54,8 @@ video{width:100%;max-height:60vh;border-radius:12px;background:#000;margin:12px 
  <div id="parts"></div>
  <div class="row"><label>Art<select id="a-kind"></select></label><label>Grösse<select id="a-size"></select></label><label>Farbe<select id="a-col"></select></label><button id="add">Dazulegen</button><button id="clear">Kiste leeren</button><button id="foto" hidden>Steine aus meinem Foto laden</button></div></div>
  <button class="go" id="toideas">Was kann ich bauen?</button>
+ <div class="box" id="backup" style="margin-top:18px"><h2>Kiste sichern</h2><p>Kiste und Sets liegen nur in diesem Browser. Mit einer Datei kannst du sie aufbewahren und hier oder auf einem anderen Gerät wieder laden.</p>
+ <div class="row"><button class="go" id="bk-save">Als Datei sichern</button><label class="btn file">Datei laden<input id="bk-load" type="file" aria-label="Gesicherte Kiste laden"></label><button id="bk-copy">Als Text kopieren</button></div><textarea id="bk-text" readonly rows="6" aria-label="Gesicherte Kiste als Text" style="width:100%;margin-top:12px;font:14px/1.4 monospace" hidden></textarea></div>
 </section>
 <section id="sets" hidden><h1>Welche Lego-Sets hast du?</h1><p>Tippe auf die Bilder deiner Sets. Alle Teile daraus zählen dann beim Bauen mit.</p>
  <div class="box"><div class="row" id="filter"><label>Thema<select id="f-theme"></select></label><label>Jahr<select id="f-year"></select></label><label style="flex:1 1 200px">Nummer oder Name<input id="q" type="search" placeholder="z. B. 10698" autocomplete="off" maxlength="60"></label></div><p class="note" id="qinfo" role="status" style="margin:10px 0 0"></p><p class="note" id="nopic" style="margin:8px 0 0" hidden>Die Set-Fotos laden gerade nicht. Prüf deine Internetverbindung.</p><div id="hits"></div><button id="more" style="width:100%" hidden>Mehr Sets zeigen</button></div>
@@ -662,11 +664,43 @@ $('f-go').onclick=()=>{const mine=spots.filter(q=>same(q.p,pick));if(!mine.lengt
  if(resized&&kind!=='other'&&was.kind==='brick'|| resized&&kind!=='other'&&was.kind==='plate'){const v=see[mine[0].i],b=v.pieces[mine[0].j],c=camera(v,v.t,v.a)(b.raw[0],b.raw[1]);if(c){const n=fitForm(b,c,{w,d,h:kind==='brick'?1.2:.4},0,Math.PI/YAW,YAW).p;if(Math.abs(Math.log(n/v.p))>.06){v.p=n;measure(v)}}}
  apply();pick=null;renderInv();say('Korrigiert und gemerkt. Die anderen Steine sind neu gemessen.',false,true)};
 $('ask').onclick=ideas;$('stop').onclick=()=>ctl?.abort();
-$('undo').onclick=()=>{if(undoInv){S.inv=undoInv.inv;S.demo=undoInv.demo;photos=undoInv.photos;spots=undoInv.spots;see=undoInv.see;pick=null;if(undoInv.fix){S.bias=undoInv.bias;undoInv.fix.forEach(([p,f],i)=>{see[i].p=p;measure(see[i]);see[i].pieces.forEach((b,j)=>b.fix=f[j])})}undoInv=null}say('');show(tab)};
+$('undo').onclick=()=>{if(undoInv){S.inv=undoInv.inv;S.demo=undoInv.demo;if(undoInv.sets){S.sets=undoInv.sets;S.loose=undoInv.loose;$('loose').checked=S.loose}photos=undoInv.photos;spots=undoInv.spots;see=undoInv.see;pick=null;if(undoInv.fix){S.bias=undoInv.bias;undoInv.fix.forEach(([p,f],i)=>{see[i].p=p;measure(see[i]);see[i].pieces.forEach((b,j)=>b.fix=f[j])})}undoInv=null}say('');show(tab)};
 $('parts').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s){if(!photos.length)return;const t=S.inv[b.dataset.s];pick=pick&&same(pick,t)?null:t;renderInv();if(pick)$('found').scrollIntoView({block:'start'});return}const p=S.inv[b.dataset.i];p.n=Math.max(0,p.n+ +b.dataset.v);const q=`[data-i="${b.dataset.i}"][data-v="${b.dataset.v}"]`;renderInv();document.querySelector(q)?.focus()};
 $('add').onclick=()=>{const p={...partOf($('a-kind').value,$('a-size').value),c:$('a-col').value,n:1},o=S.inv.find(q=>same(q,p));o?o.n++:S.inv.unshift(p);renderInv()};
 $('all').onclick=()=>{pick=null;renderInv()};
 $('clear').onclick=()=>{undoInv={inv:S.inv,demo:S.demo,photos,spots,see};S.inv=[];S.demo=false;photos=[];spots=[];renderInv();say('Kiste geleert.',false,true)};
+// Kiste und Sets als Datei sichern und wieder laden. Von Sets reichen Nummer und Anzahl, die Teile stehen in sets.json
+const saver=(async()=>await window.claude?.use?.('downloads')??null)().catch(()=>null);
+function backup(){
+ const inv=S.demo?[]:S.inv.filter(p=>p.n>0).map(p=>p.kind==='other'?{kind:p.kind,name:p.name,c:p.c,n:p.n}:{kind:p.kind,w:p.w,d:p.d,c:p.c,n:p.n});
+ if(!inv.length&&!S.sets.length){say('Es gibt noch nichts zu sichern. Leg zuerst eigene Steine in die Kiste oder wähle ein Set.');return null}
+ const t=new Date(),z=n=>String(n).padStart(2,'0'),day=`${t.getFullYear()}-${z(t.getMonth()+1)}-${z(t.getDate())}`;
+ return{name:`steinkiste-${day}.json`,text:JSON.stringify({app:'steinkiste',version:1,datum:day,demo:!!S.demo,loose:!!S.loose,inv,sets:S.sets.map(s=>({num:s.num,name:s.name,q:s.q}))},null,1)}}
+function readBackup(text){
+ const o=JSON.parse(text);if(o?.app!=='steinkiste'||o.version!==1||!Array.isArray(o.inv)||!Array.isArray(o.sets))throw 0;
+ const whole=(n,max)=>Number.isInteger(n)&&n>0&&n<=max,own=(t,k)=>typeof k==='string'&&Object.hasOwn(t,k);
+ const inv=o.inv.map(p=>{if(!p||!own(COL,p.c)||!whole(p.n,99999))throw 0;
+  if(p.kind==='other'){if(typeof p.name!=='string'||!p.name||p.name.length>200)throw 0;return{kind:'other',name:p.name,w:1,d:1,c:p.c,n:p.n}}
+  if(!own(LABEL,p.kind)||!whole(p.w,48)||!whole(p.d,48))throw 0;return{kind:p.kind,w:p.w,d:p.d,c:p.c,n:p.n}});
+ const sets=o.sets.map(s=>{if(typeof s?.num!=='string'||!whole(s.q,20))throw 0;return{num:s.num,q:s.q}});
+ return{inv,sets,demo:o.demo===true&&!inv.length,loose:o.loose!==false}}
+$('bk-save').onclick=async()=>{const b=backup();if(!b)return;
+ try{
+  if(window.claude?.use){const d=await saver;if(!d)throw{code:'unavailable'};await d.save({filename:b.name,data:b.text});say('Kiste gesichert.')}
+  else{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([b.text],{type:'application/json'}));a.href=u;a.download=b.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);say(`Die Datei ${b.name} liegt bei deinen Downloads.`)}
+ }catch(e){say(e?.code==='declined'?'Nicht gesichert.':e?.code==='rate_limited'?'Gerade läuft schon eine Sicherung. Versuch es gleich nochmal.':'Hier lässt sich keine Datei speichern. Nimm «Als Text kopieren».')}};
+$('bk-copy').onclick=async()=>{const b=backup();if(!b)return;
+ try{await navigator.clipboard.writeText(b.text);say('Kiste als Text kopiert.')}
+ catch{const t=$('bk-text');t.hidden=false;t.value=b.text;t.focus();t.select();say('Kopieren ging nicht. Der Text ist markiert, kopier ihn von Hand.')}};
+$('bk-load').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;
+ try{if(f.size>5e6)throw 0;b=readBackup(await f.text())}catch{say('Das ist keine gesicherte Steinkiste. Deine Kiste ist unverändert.');return}
+ let sets=[];
+ if(b.sets.length){if(!DB)await loadSets();if(!DB){say('Die Set-Liste lädt gerade nicht. Deine Kiste ist unverändert. Versuch es mit Internet nochmal.');return}
+  const by=new Map(DB.rows.map(r=>[r[0],r]));sets=b.sets.filter(s=>by.has(s.num)).map(s=>({...readSet(by.get(s.num)),q:s.q}))}
+ undoInv={inv:S.inv,demo:S.demo,photos,spots,see,sets:S.sets,loose:S.loose};
+ S.inv=b.demo?DEMO.map(p=>({...p})):b.inv;S.demo=b.demo;S.sets=sets;S.loose=b.loose;$('loose').checked=S.loose;photos=[];spots=[];see=[];pick=null;save();show('kiste');if(DB)marks();
+ const n=b.demo?0:b.inv.reduce((a,p)=>a+p.n,0),lost=b.sets.length-sets.length;
+ say(`Geladen: ${nf(n)} ${n===1?'Stein':'Steine'} und ${sets.length} ${sets.length===1?'Set':'Sets'}.${lost?` ${lost} ${lost===1?'Set fehlt':'Sets fehlen'} in der Set-Liste.`:''}`,false,true)};
 $('again').onclick=()=>{seedNo++;renderIdeas()};
 $('kinds').onclick=e=>{const b=e.target.closest('button');if(!b)return;kind=b.dataset.k;filter();plans.forEach((p,i)=>draw($('c'+i),p,1e9))};
 $('ideas').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.cur=plans[b.dataset.p];S.step=0;rot=0;say('');show('bauen');scrollTo(0,0)};
