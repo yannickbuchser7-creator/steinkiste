@@ -88,7 +88,7 @@ const partOf=(k,z)=>k==='brick'||k==='plate'?{kind:k,w:+z.split('x')[0],d:+z.spl
 // Von Hand gelesen aus dem Foto vom 25.12., nur eindeutig erkennbare Teile
 const FOTO=[['plate','2x4','R',1],['plate','2x4','E',2],['plate','2x4','D',2],['plate','2x3','P',2],['plate','4x6','E',1],['plate','4x4','B',1],['plate','1x12','W',1],['plate','1x6','K',1],['plate','1x4','E',1],['plate','1x4','T',1],['plate','1x4','O',1],['plate','1x2','B',1],['plate','2x2','G',1],['plate','2x2','N',1],['plate','2x2','K',1],['brick','1x6','R',1],['Fliese','1x6','Y',1],['Rad','mittel','K',2],['Zahnrad','klein','R',2],['Zahnrad','klein','E',1],['Scheibe','gross','A',1],['Technik-Winkelbalken','3x5','Y',1],['Bogen','Rahmen','T',1],['Bogenplatte','4x4','W',2],['Keilplatte','gross','W',1],['Halbe Fliese','2x2','P',1]];
 const DEMO=[];for(const[c,k]of[['E',6],['W',4],['R',4],['N',4],['D',5],['K',3],['A',3],['T',4],['B',3],['Y',2],['G',2]])for(const[w,d,n]of[[2,4,14],[2,2,10],[2,3,8],[1,4,10],[1,2,14],[1,1,8],[2,6,4],[1,6,5]])DEMO.push({kind:'brick',w,d,c,n:n*k});
-for(const[c,k]of[['E',5],['W',5],['R',4],['N',3],['D',4],['K',4],['A',2],['T',3],['B',3],['Y',4],['G',4]])for(const[kind,w,d,n]of[['plate',2,4,14],['plate',2,2,10],['plate',1,4,12],['plate',1,2,16],['plate',1,1,14],['plate',2,6,6],['plate',1,6,6],['plate',2,8,4],['tile',1,2,8],['tile',1,1,8],['cheese',1,1,8],['slope',2,2,4]])DEMO.push({kind,w,d,c,n:n*k});
+for(const[c,k]of[['E',5],['W',10],['R',4],['N',3],['D',4],['K',4],['A',2],['T',3],['B',3],['Y',4],['G',4]])for(const[kind,w,d,n]of[['plate',2,4,14],['plate',2,2,10],['plate',1,4,12],['plate',1,2,16],['plate',1,1,14],['plate',2,6,6],['plate',1,6,6],['plate',2,8,4],['tile',1,2,8],['tile',1,1,8],['cheese',1,1,8],['slope',2,2,4]])DEMO.push({kind,w,d,c,n:n*k});
 // Modelle als Raumformen: Masse in Noppen, auch die Höhe (1 Platte = 0.4). Vorne ist x gross, die sichtbare Seite y gross.
 // Gerastert wird in Plattenhöhe, Steine und Platten verteilt danach solve().
 const line=(p,x)=>{if(x<p[0][0]||x>p.at(-1)[0])return-1;for(let i=1;i<p.length;i++)if(x<=p[i][0]){const[a,b]=p[i-1],[c,d]=p[i];return b+(d-b)*(x-a)/(c-a||1)}};
@@ -344,7 +344,7 @@ function prune(p){if(p.groups<2)return p;const o=p.out,g=groupsOf(o),n={};o.forE
  const out=o.filter((_,i)=>g[i]===top);return{...p,groups:1,out,steps:stepsOf(out)}}
 function tailor(g,seed){ // grösste Fassung, die ohne fehlende Teile aufgeht
  let spare=null;const z=seed?g.z.slice(seed%Math.min(3,g.z.length)):g.z;for(const coarse of[false,true])for(const s of z){const d=dress(raster(g,s,coarse),seed);if(!d)continue;const p=prune(solve(d,60,false));if(p.miss||p.hole>p.total*.02||p.groups>1||p.out.length<10)continue;
-  const q={...p,own:true,ok:1},o=p.off/p.total+d.far;if(o<.07)return finish(q);if(!spare||o<spare.o)spare={o,q}}
+  const q={...p,own:true,ok:1},o=p.off/p.face+d.far;if(o<.07)return finish(q);if(!spare||o<spare.o)spare={o,q}}
  return spare&&spare.o<.6?{...finish(spare.q),mixed:spare.o>.22}:null}
 // Reichen die Teile für keine Fassung, zeigt der Plan die kleinste und was dafür fehlt
 function wanted(g){const p=prune(solve(dress(raster(g,g.z.at(-1),false),0,true),60));return{...finish(p),ok:1-(p.miss+p.hole)/p.total}}
@@ -453,10 +453,10 @@ function gridOf(m){const W=m.layers[0].rows[0].length,D=m.layers[0].rows.length,
 const stepsOf=out=>{const steps=[],per=Math.max(4,Math.ceil(out.length/60));for(const z of[...new Set(out.map(b=>b.z))].sort((a,b)=>a-b)){const l=out.filter(b=>b.z===z),late=b=>['tile','cheese','curve'].includes(b.kind);for(const g of[l.filter(b=>!late(b)),l.filter(late)])for(let i=0;i<g.length;i+=per)steps.push(g.slice(i,i+per))}return steps};
 const topOf=b=>b.z+(b.s||1);
 function solve(m,ms=110,buy=true){
- let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,G=gridOf(m),shapes=shapesOf(POOL||pool());if(!buy)shapes.forEach(s=>s.shop=false);let best=null,bs=1e9,total=0;for(const c of G.cell)if(c)total++;
+ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,G=gridOf(m),shapes=shapesOf(POOL||pool());if(!buy)shapes.forEach(s=>s.shop=false);let best=null,bs=1e9,total=0,face=0;for(const c of G.cell)if(c){total++;if(c!==42)face++}
  const end=performance.now()+ms;for(let i=0;i<1||(i<50&&performance.now()<end);i++){const t=tileOnce(G,rnd,shapes),s=t.hole*400+t.miss*20+(t.groups-1)*120+t.off+t.out.length*.3;if(s<bs){bs=s;best=t}if(!buy&&best.hole>total*.03)break}
  best.out.forEach(b=>{b.z0=b.z*.4;b.h=b.s*.4});const steps=stepsOf(best.out);
- return{...m,...best,out:steps.flat(),total,steps,W:G.W,D:G.D}}
+ return{...m,...best,out:steps.flat(),total,steps,face,W:G.W,D:G.D}}
 
 // Zeichnen
 const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16),t=f<0?0:255,a=Math.abs(f);return`rgb(${[n>>16,n>>8&255,n&255].map(v=>Math.round(v+(t-v)*a))})`};
